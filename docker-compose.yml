@@ -1,0 +1,25 @@
+services:
+  helpdesk:
+    build: .
+    container_name: securedesk
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3001
+      # Zmień na własną domenę HTTPS na hostingu:
+      CLIENT_ORIGIN: https://helpdesk.example.com
+      TRUST_PROXY: "true"
+      COOKIE_SECURE: "true"
+      STORAGE_DRIVER: local
+      DB_PATH: /app/data/helpdesk.db
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - helpdesk_data:/app/data
+      - helpdesk_uploads:/app/uploads
+
+volumes:
+  helpdesk_data:
+  helpdesk_uploads:
