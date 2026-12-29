@@ -43,7 +43,7 @@ Potrzebny jest serwer z Dockerem. Baza i zdjęcia zostają w trwałych wolumenac
 docker compose up -d --build
 ```
 
-Skieruj reverse proxy z HTTPS (Caddy lub Nginx) na port `3001`.
+Krok po kroku (HTTPS, pierwsze konto, Render, kopie): [docs/hosting.md](docs/hosting.md). Plany: [TODO.md](TODO.md).
 
 ## Bezpieczeństwo
 
