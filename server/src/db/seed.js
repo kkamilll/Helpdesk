@@ -56,7 +56,7 @@ export function seedDatabase(db, config) {
           hashPassword(process.env.ADMIN_PASSWORD)
         );
       } else {
-        console.warn('[Helpdesk] Pominięto ADMIN_PASSWORD z .env — hasło nie spełnia polityki bezpieczeństwa.');
+        console.warn('[Helpdesk] Pominięto ADMIN_PASSWORD z .env - hasło nie spełnia polityki bezpieczeństwa.');
       }
     }
     return;
@@ -225,7 +225,7 @@ export function seedDatabase(db, config) {
     insertComment.run(
       t1.lastInsertRowid,
       agent.id,
-      'Notatka wewnętrzna: znany problem po KB5034441 — jeśli brak certyfikatu, wypchnąć profil GPO.',
+      'Notatka wewnętrzna: znany problem po KB5034441 - jeśli brak certyfikatu, wypchnąć profil GPO.',
       1
     );
     insertComment.run(

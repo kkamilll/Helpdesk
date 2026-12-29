@@ -320,7 +320,7 @@ export function TicketsPage({ onOpenTicket, openNewModalInitially = false, onCon
               className="px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs"
             >
               <option value="">Przypisz agenta...</option>
-              <option value="unassign">— Usuń przypisanie —</option>
+              <option value="unassign">- Usuń przypisanie -</option>
               {agents.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.fullName}

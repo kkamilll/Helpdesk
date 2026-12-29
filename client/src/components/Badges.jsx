@@ -86,7 +86,7 @@ export function TagBadge({ tag, onRemove }) {
 
 export function SlaBadge({ slaDueAt, status }) {
   if (!slaDueAt || status === 'resolved' || status === 'closed') {
-    return <span className="text-xs text-slate-400">—</span>;
+    return <span className="text-xs text-slate-400">-</span>;
   }
   const diffMs = new Date(slaDueAt).getTime() - Date.now();
   const isBreached = diffMs < 0;
@@ -118,7 +118,7 @@ export function formatMinutes(totalMinutes) {
 }
 
 export function formatDateTime(iso) {
-  if (!iso) return '—';
+  if (!iso) return '-';
   const d = new Date(iso.endsWith('Z') ? iso : `${iso}Z`);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleString('pl-PL', {

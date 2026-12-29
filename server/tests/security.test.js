@@ -69,7 +69,7 @@ after(async () => {
   if (tmpUploadDir) fs.rmSync(tmpUploadDir, { recursive: true, force: true });
 });
 
-describe('SecureDesk — Security & Functional Integration Tests', () => {
+describe('SecureDesk - Security & Functional Integration Tests', () => {
   it('sets strict HTTP security headers and hides X-Powered-By', async () => {
     const res = await apiFetch('/api/health');
     assert.equal(res.status, 200);
@@ -142,7 +142,7 @@ describe('SecureDesk — Security & Functional Integration Tests', () => {
     assert.equal(agentTicket1.status, 200);
     assert.ok(agentTicket1.data.comments.some((c) => c.isInternal), 'Agent should see internal notes');
 
-    // Ticket 3 belongs to Maria — Jan must be blocked (403)
+    // Ticket 3 belongs to Maria - Jan must be blocked (403)
     const idorRead = await apiFetch('/api/tickets/3', { cookie: jan.cookie });
     assert.equal(idorRead.status, 403);
 

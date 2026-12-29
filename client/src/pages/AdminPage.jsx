@@ -210,12 +210,12 @@ export function AdminPage() {
                 <tr key={l.id} className="hover:bg-slate-50">
                   <td className="py-2.5 px-4 whitespace-nowrap text-slate-500">{formatDateTime(l.createdAt)}</td>
                   <td className="py-2.5 px-4 font-mono font-semibold text-indigo-700">{l.action}</td>
-                  <td className="py-2.5 px-4">{l.userEmail || '—'}</td>
+                  <td className="py-2.5 px-4">{l.userEmail || '-'}</td>
                   <td className="py-2.5 px-4">
-                    {l.targetType ? `${l.targetType}#${l.targetId}` : '—'}
+                    {l.targetType ? `${l.targetType}#${l.targetId}` : '-'}
                   </td>
                   <td className="py-2.5 px-4 font-mono text-slate-500">{l.ipAddress}</td>
-                  <td className="py-2.5 px-4 text-slate-600 max-w-xs truncate">{l.details || '—'}</td>
+                  <td className="py-2.5 px-4 text-slate-600 max-w-xs truncate">{l.details || '-'}</td>
                 </tr>
               ))}
             </tbody>

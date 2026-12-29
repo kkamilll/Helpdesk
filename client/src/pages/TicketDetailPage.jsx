@@ -634,7 +634,7 @@ export function TicketDetailPage({ ticketId, onBack }) {
                     <option value="">Wstaw szablon odpowiedzi (Makro)...</option>
                     {macros.map((m) => (
                       <option key={m.id} value={m.id}>
-                        {m.shortcut} — {m.title}
+                        {m.shortcut} - {m.title}
                       </option>
                     ))}
                   </select>
@@ -725,7 +725,7 @@ export function TicketDetailPage({ ticketId, onBack }) {
                     onChange={(e) => handlePatch({ assignedTo: e.target.value ? Number(e.target.value) : null })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
                   >
-                    <option value="">— Nieprzypisane —</option>
+                    <option value="">- Nieprzypisane -</option>
                     {agents.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.fullName}

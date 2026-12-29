@@ -2,6 +2,8 @@
 
 System helpdesk do obsługi zgłoszeń w firmie: SLA, załączniki, baza wiedzy, oceny i dziennik audytu.
 
+![Pulpit administratora](docs/screenshot.png)
+
 ## Funkcje
 
 - **Zgłoszenia:** numeracja `HD-XXXX`, priorytety z SLA, tagi, listy kontrolne, historia zmian, akcje zbiorcze, eksport CSV

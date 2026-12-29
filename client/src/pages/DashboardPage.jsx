@@ -54,7 +54,7 @@ export function DashboardPage({ onOpenTicket, onGoToTickets }) {
     },
     {
       label: 'Satysfakcja (CSAT)',
-      value: s.avgCsat ? `${s.avgCsat} / 5` : '—',
+      value: s.avgCsat ? `${s.avgCsat} / 5` : '-',
       sub: `Liczba ocen: ${s.csatCount}`,
       icon: Star,
       color: 'bg-amber-50 text-amber-600',
