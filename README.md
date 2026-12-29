@@ -37,7 +37,14 @@ Skopiuj [`.env.example`](.env.example) do `.env`. Na serwerze ustaw `NODE_ENV=pr
 
 ## Hosting
 
-Potrzebny jest serwer z Dockerem. Baza i zdjęcia zostają w trwałych wolumenach.
+| | Gdzie | Baza | Co trzeba zrobić |
+| --- | --- | --- | --- |
+| **Teraz** | Na komputerze | SQLite | patrz Uruchomienie |
+| **Może być** | Własny serwer (VPS) | SQLite | Docker, domena i HTTPS (Caddy) |
+| **Może być** | Render, Railway, Fly.io | SQLite | podłączyć repozytorium i płatny trwały dysk |
+| **Później** | Kilka serwerów | PostgreSQL, np. Neon lub Supabase | zmiany w kodzie zapytań do bazy |
+
+Uruchomienie na serwerze (baza i zdjęcia zostają w trwałych wolumenach):
 
 ```bash
 docker compose up -d --build

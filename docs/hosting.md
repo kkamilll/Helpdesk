@@ -2,6 +2,17 @@
 
 Aplikacja potrzebuje serwera i trwałego dysku na bazę SQLite i załączniki. GitHub Pages, Vercel i Netlify się nie nadają: nie uruchomią serwera i nie zachowają plików.
 
+## Porównanie
+
+| | Na komputerze (teraz) | Własny serwer (VPS) | Render, Railway, Fly.io | Później: kilka serwerów |
+| --- | --- | --- | --- | --- |
+| Baza | SQLite | SQLite | SQLite na płatnym trwałym dysku | PostgreSQL, np. Neon lub Supabase |
+| Gdzie są dane | `server/data/helpdesk.db`, załączniki w `server/uploads/` | wolumeny Dockera; ścieżki w `DB_PATH` i `UPLOAD_DIR` | dysk podłączony do usługi | w usłudze bazodanowej |
+| HTTPS | niepotrzebny | Caddy | jest | jest |
+| Zmiany w kodzie | nie | nie | nie | tak: `server/src/db/database.js` i zapytania w `server/src/routes/` |
+
+SQLite to jeden plik obsługiwany przez samą aplikację, więc nie trzeba instalować ani opłacać serwera bazy. Wystarcza, dopóki aplikacja działa w jednej kopii.
+
 ## Opcja A: własny serwer (VPS) z Dockerem (zalecana)
 
 1. Pobierz kod:
