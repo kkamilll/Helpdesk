@@ -89,6 +89,9 @@ export function createKbRouter(db) {
     }
 
     const { title, categoryId = null, content, published } = parsed.data;
+    if (categoryId && !db.prepare('SELECT id FROM categories WHERE id = ?').get(categoryId)) {
+      return res.status(400).json({ error: 'Wybrana kategoria nie istnieje.' });
+    }
     const result = db
       .prepare(`
         INSERT INTO kb_articles (title, category_id, content, published, author_id)
@@ -124,6 +127,11 @@ export function createKbRouter(db) {
     const parsed = parseBody(updateKbArticleSchema, req.body);
     if (!parsed.ok) {
       return res.status(400).json({ error: parsed.error });
+    }
+
+    const { categoryId } = parsed.data;
+    if (categoryId && !db.prepare('SELECT id FROM categories WHERE id = ?').get(categoryId)) {
+      return res.status(400).json({ error: 'Wybrana kategoria nie istnieje.' });
     }
 
     const updates = [];

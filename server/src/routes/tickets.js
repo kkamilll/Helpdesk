@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import multer from 'multer';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { validateUploadedFile, isSafeImageMime } from '../security/fileValidation.js';
+import { validateUploadedFile, isSafeImageMime, contentDisposition } from '../security/fileValidation.js';
 import { logAudit, getClientIp } from '../security/audit.js';
 import { buildSafeCsv } from '../security/csv.js';
 import { createNotification } from '../utils/notifications.js';
@@ -32,6 +32,120 @@ function canAccessTicket(user, ticket) {
 function computeSlaDueAt(priority, config) {
   const hours = config.slaHours[priority] ?? 24;
   return new Date(Date.now() + hours * 3600 * 1000).toISOString();
+}
+
+const STATUS_NAMES = {
+  open: 'Otwarte',
+  in_progress: 'W trakcie',
+  waiting: 'Oczekuje',
+  resolved: 'Rozwiązane',
+  closed: 'Zamknięte',
+};
+
+/** Returns an error message when the category or assignee in an update does not exist, otherwise null. */
+function findReferenceError(db, { categoryId, assignedTo }) {
+  if (categoryId !== undefined && !db.prepare('SELECT id FROM categories WHERE id = ?').get(categoryId)) {
+    return 'Wybrana kategoria nie istnieje.';
+  }
+  if (assignedTo !== undefined && assignedTo !== null) {
+    const agent = db
+      .prepare("SELECT id FROM users WHERE id = ? AND role IN ('agent', 'admin') AND is_active = 1")
+      .get(assignedTo);
+    if (!agent) return 'Wybrany agent nie istnieje lub jest nieaktywny.';
+  }
+  return null;
+}
+
+/**
+ * Applies already validated changes to one ticket, with history and notifications.
+ * Shared by single and bulk updates. Returns false when nothing changed.
+ */
+function applyTicketUpdate(db, config, ticket, data, actor) {
+  const updates = [];
+  const params = [];
+  const history = [];
+  const notifications = [];
+  const changed = (value, current) => value !== undefined && value !== current;
+  const set = (column, value) => {
+    updates.push(`${column} = ?`);
+    params.push(value);
+  };
+
+  if (changed(data.title, ticket.title)) {
+    set('title', data.title);
+    history.push(['title_changed', ticket.title, data.title]);
+  }
+
+  if (changed(data.description, ticket.description)) {
+    set('description', data.description);
+    history.push(['description_changed', null, 'zaktualizowano']);
+  }
+
+  if (changed(data.status, ticket.status)) {
+    set('status', data.status);
+    history.push(['status_changed', ticket.status, data.status]);
+
+    if (data.status === 'resolved') {
+      updates.push("resolved_at = datetime('now')", 'closed_at = NULL');
+    } else if (data.status === 'closed') {
+      updates.push("closed_at = datetime('now')");
+    } else {
+      updates.push('resolved_at = NULL', 'closed_at = NULL');
+    }
+
+    if (ticket.created_by !== actor.id) {
+      notifications.push({
+        userId: ticket.created_by,
+        type: 'status',
+        title: `Zmiana statusu ${ticket.ticket_number}`,
+        message: `Status zgłoszenia zmieniono na: ${STATUS_NAMES[data.status]}.`,
+      });
+    }
+  }
+
+  if (changed(data.priority, ticket.priority)) {
+    set('priority', data.priority);
+    set('sla_due_at', computeSlaDueAt(data.priority, config));
+    history.push(['priority_changed', ticket.priority, data.priority]);
+  }
+
+  if (changed(data.categoryId, ticket.category_id)) {
+    const nameOf = (id) => db.prepare('SELECT name FROM categories WHERE id = ?').get(id).name;
+    set('category_id', data.categoryId);
+    history.push(['category_changed', nameOf(ticket.category_id), nameOf(data.categoryId)]);
+  }
+
+  if (changed(data.assignedTo, ticket.assigned_to)) {
+    const nameOf = (id) => (id ? db.prepare('SELECT full_name FROM users WHERE id = ?').get(id).full_name : 'Nieprzypisane');
+    set('assigned_to', data.assignedTo);
+    history.push(['assigned_changed', nameOf(ticket.assigned_to), nameOf(data.assignedTo)]);
+
+    if (data.assignedTo && data.assignedTo !== actor.id) {
+      notifications.push({
+        userId: data.assignedTo,
+        type: 'assigned',
+        title: `Przypisano Ci zgłoszenie ${ticket.ticket_number}`,
+        message: `${actor.fullName} przypisał(a) zgłoszenie "${ticket.title}".`,
+      });
+    }
+  }
+
+  if (updates.length === 0) return false;
+
+  updates.push("updated_at = datetime('now')");
+  db.prepare(`UPDATE tickets SET ${updates.join(', ')} WHERE id = ?`).run(...params, ticket.id);
+
+  const insertHistory = db.prepare(`
+    INSERT INTO ticket_history (ticket_id, actor_id, action, old_value, new_value)
+    VALUES (?, ?, ?, ?, ?)
+  `);
+  for (const [action, oldValue, newValue] of history) {
+    insertHistory.run(ticket.id, actor.id, action, oldValue, newValue);
+  }
+  for (const notification of notifications) {
+    createNotification(db, { ...notification, ticketId: ticket.id });
+  }
+  return true;
 }
 
 function nextTicketNumber(db) {
@@ -115,6 +229,7 @@ export function createTicketsRouter(db, config, storage) {
 
   const upload = multer({
     storage: multer.memoryStorage(),
+    defParamCharset: 'utf8', // browsers send file names in UTF-8
     limits: {
       fileSize: config.maxUploadBytes,
       files: 5,
@@ -222,37 +337,25 @@ export function createTicketsRouter(db, config, storage) {
       return res.status(400).json({ error: 'Wybierz co najmniej jedno pole do aktualizacji zbiorczej.' });
     }
 
-    if (assignedTo !== undefined && assignedTo !== null) {
-      const agent = db
-        .prepare("SELECT id FROM users WHERE id = ? AND role IN ('agent', 'admin') AND is_active = 1")
-        .get(assignedTo);
-      if (!agent) {
-        return res.status(400).json({ error: 'Wybrany agent nie istnieje lub jest nieaktywny.' });
+    const changes = { status, priority, assignedTo };
+    const referenceError = findReferenceError(db, changes);
+    if (referenceError) {
+      return res.status(400).json({ error: referenceError });
+    }
+
+    let updatedCount = 0;
+    db.exec('BEGIN');
+    try {
+      const getTicket = db.prepare('SELECT * FROM tickets WHERE id = ?');
+      for (const id of new Set(ticketIds)) {
+        const ticket = getTicket.get(id);
+        if (ticket && applyTicketUpdate(db, config, ticket, changes, req.user)) updatedCount += 1;
       }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
     }
-
-    const updates = [];
-    const setParams = [];
-    if (status !== undefined) {
-      updates.push('status = ?');
-      setParams.push(status);
-      if (status === 'resolved') updates.push("resolved_at = datetime('now')");
-      if (status === 'closed') updates.push("closed_at = datetime('now')");
-    }
-    if (priority !== undefined) {
-      updates.push('priority = ?', 'sla_due_at = ?');
-      setParams.push(priority, computeSlaDueAt(priority, config));
-    }
-    if (assignedTo !== undefined) {
-      updates.push('assigned_to = ?');
-      setParams.push(assignedTo);
-    }
-    updates.push("updated_at = datetime('now')");
-
-    const placeholders = ticketIds.map(() => '?').join(',');
-    const result = db
-      .prepare(`UPDATE tickets SET ${updates.join(', ')} WHERE id IN (${placeholders})`)
-      .run(...setParams, ...ticketIds);
 
     logAudit(db, {
       userId: req.user.id,
@@ -261,10 +364,10 @@ export function createTicketsRouter(db, config, storage) {
       targetId: ticketIds.join(','),
       ip: getClientIp(req),
       userAgent: req.headers['user-agent'],
-      details: { count: result.changes, status, priority, assignedTo },
+      details: { count: updatedCount, status, priority, assignedTo },
     });
 
-    return res.json({ ok: true, updatedCount: result.changes });
+    return res.json({ ok: true, updatedCount });
   });
 
   router.get('/tickets', requireAuth, (req, res) => {
@@ -584,102 +687,13 @@ export function createTicketsRouter(db, config, storage) {
       }
     }
 
-    const updates = [];
-    const params = [];
-    const historyEntries = [];
-
-    if (data.title !== undefined && data.title !== ticket.title) {
-      updates.push('title = ?');
-      params.push(data.title);
-      historyEntries.push(['title_changed', ticket.title, data.title]);
+    const referenceError = findReferenceError(db, data);
+    if (referenceError) {
+      return res.status(400).json({ error: referenceError });
     }
 
-    if (data.description !== undefined && data.description !== ticket.description) {
-      updates.push('description = ?');
-      params.push(data.description);
-      historyEntries.push(['description_changed', 'zmieniono opis', 'zaktualizowano']);
-    }
-
-    if (data.status !== undefined && data.status !== ticket.status) {
-      updates.push('status = ?');
-      params.push(data.status);
-      historyEntries.push(['status_changed', ticket.status, data.status]);
-
-      if (data.status === 'resolved') {
-        updates.push("resolved_at = datetime('now')");
-      } else if (data.status === 'closed') {
-        updates.push("closed_at = datetime('now')");
-      } else if (data.status === 'open') {
-        updates.push('closed_at = NULL');
-      }
-
-      if (ticket.created_by !== req.user.id) {
-        createNotification(db, {
-          userId: ticket.created_by,
-          type: 'status',
-          title: `Zmiana statusu ${ticket.ticket_number}`,
-          message: `Status zgłoszenia zmieniono na: ${data.status}.`,
-          ticketId,
-        });
-      }
-    }
-
-    if (staff && data.priority !== undefined && data.priority !== ticket.priority) {
-      updates.push('priority = ?');
-      params.push(data.priority);
-      updates.push('sla_due_at = ?');
-      params.push(computeSlaDueAt(data.priority, config));
-      historyEntries.push(['priority_changed', ticket.priority, data.priority]);
-    }
-
-    if (staff && data.categoryId !== undefined && data.categoryId !== ticket.category_id) {
-      const cat = db.prepare('SELECT id, name FROM categories WHERE id = ?').get(data.categoryId);
-      if (!cat) {
-        return res.status(400).json({ error: 'Wybrana kategoria nie istnieje.' });
-      }
-      updates.push('category_id = ?');
-      params.push(data.categoryId);
-      historyEntries.push(['category_changed', String(ticket.category_id), cat.name]);
-    }
-
-    if (staff && data.assignedTo !== undefined && data.assignedTo !== ticket.assigned_to) {
-      let assigneeName = 'Nieprzypisane';
-      if (data.assignedTo !== null) {
-        const agent = db
-          .prepare("SELECT id, full_name FROM users WHERE id = ? AND role IN ('agent', 'admin') AND is_active = 1")
-          .get(data.assignedTo);
-        if (!agent) {
-          return res.status(400).json({ error: 'Wybrany agent nie istnieje lub jest nieaktywny.' });
-        }
-        assigneeName = agent.full_name;
-        if (agent.id !== req.user.id) {
-          createNotification(db, {
-            userId: agent.id,
-            type: 'assigned',
-            title: `Przypisano Ci zgłoszenie ${ticket.ticket_number}`,
-            message: `${req.user.fullName} przypisał zgłoszenie "${ticket.title}".`,
-            ticketId,
-          });
-        }
-      }
-      updates.push('assigned_to = ?');
-      params.push(data.assignedTo);
-      historyEntries.push(['assigned_changed', ticket.assigned_to ? String(ticket.assigned_to) : 'brak', assigneeName]);
-    }
-
-    if (updates.length === 0) {
+    if (!applyTicketUpdate(db, config, ticket, data, req.user)) {
       return res.json({ ok: true, message: 'Brak zmian.' });
-    }
-
-    updates.push("updated_at = datetime('now')");
-    db.prepare(`UPDATE tickets SET ${updates.join(', ')} WHERE id = ?`).run(...params, ticketId);
-
-    const insertHistory = db.prepare(`
-      INSERT INTO ticket_history (ticket_id, actor_id, action, old_value, new_value)
-      VALUES (?, ?, ?, ?, ?)
-    `);
-    for (const [action, oldVal, newVal] of historyEntries) {
-      insertHistory.run(ticketId, req.user.id, action, oldVal, newVal);
     }
 
     logAudit(db, {
@@ -1026,14 +1040,13 @@ export function createTicketsRouter(db, config, storage) {
       }
 
       const allowInline = req.query.inline === '1' && isSafeImageMime(attachment.mime_type);
-      const safeFileName = attachment.original_name.replace(/["\\\r\n]/g, '_');
 
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
       res.setHeader('Content-Type', attachment.mime_type);
       res.setHeader(
         'Content-Disposition',
-        allowInline ? `inline; filename="${safeFileName}"` : `attachment; filename="${safeFileName}"`
+        contentDisposition(allowInline ? 'inline' : 'attachment', attachment.original_name)
       );
       if (allowInline) {
         res.setHeader('Cache-Control', 'private, max-age=3600');

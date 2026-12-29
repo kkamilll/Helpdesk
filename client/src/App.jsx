@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from './context/AuthContext.jsx';
 import { Layout } from './components/Layout.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
@@ -15,6 +15,13 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [selectedTicketId, setSelectedTicketId] = useState(null);
   const [openNewTicketModal, setOpenNewTicketModal] = useState(false);
+
+  // Another account may not have access to the previously opened view
+  useEffect(() => {
+    setActiveTab('dashboard');
+    setSelectedTicketId(null);
+    setOpenNewTicketModal(false);
+  }, [user?.id]);
 
   if (loading) {
     return (
@@ -53,7 +60,7 @@ export default function App() {
       )}
       {activeTab === 'tickets' &&
         (selectedTicketId ? (
-          <TicketDetailPage ticketId={selectedTicketId} onBack={() => setSelectedTicketId(null)} />
+          <TicketDetailPage key={selectedTicketId} ticketId={selectedTicketId} onBack={() => setSelectedTicketId(null)} />
         ) : (
           <TicketsPage
             onOpenTicket={handleOpenTicket}

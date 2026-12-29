@@ -176,7 +176,8 @@ export function createAuthRouter(db, config, authLimiter, storage) {
 
     const passwordOk = verifyPassword(password, user.password_hash);
     if (!passwordOk) {
-      const attempts = user.failed_login_attempts + 1;
+      // Reaching this point with locked_until set means the lock has expired, so counting starts over
+      const attempts = (user.locked_until ? 0 : user.failed_login_attempts) + 1;
       const shouldLock = attempts >= config.maxLoginAttempts;
       const lockedUntil = shouldLock
         ? new Date(Date.now() + config.lockoutMinutes * 60 * 1000).toISOString()
@@ -238,6 +239,7 @@ export function createAuthRouter(db, config, authLimiter, storage) {
         fullName: user.full_name,
         role: user.role,
         hasAvatar: Boolean(user.avatar_stored_name),
+        avatarVersion: user.avatar_stored_name,
       },
       csrfToken,
     });
@@ -307,7 +309,7 @@ export function createAuthRouter(db, config, authLimiter, storage) {
       .prepare(`
         SELECT id, ip_address, user_agent, created_at, expires_at
         FROM sessions
-        WHERE user_id = ? AND expires_at > datetime('now')
+        WHERE user_id = ? AND datetime(expires_at) > datetime('now')
         ORDER BY created_at DESC
       `)
       .all(req.user.id)

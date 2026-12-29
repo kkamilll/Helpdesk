@@ -19,7 +19,7 @@ export function createRateLimiters(config) {
 
   const apiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 300,
+    max: 3000, // per IP: a whole office may share one address, and each open tab polls notifications
     standardHeaders: true,
     legacyHeaders: false,
     message: {

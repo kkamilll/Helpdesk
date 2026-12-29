@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { apiRequest, setCsrfToken } from '../api/client.js';
+import { apiRequest, setCsrfToken, setSessionExpiredHandler } from '../api/client.js';
 
 const AuthContext = createContext(null);
 
@@ -21,6 +21,10 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    setSessionExpiredHandler(() => {
+      setUser(null);
+      setCsrfToken(null);
+    });
     refreshSession();
   }, [refreshSession]);
 

@@ -28,7 +28,9 @@ document.addEventListener('click', async (e) => {
   e.preventDefault();
   const res = await handle('GET', link.getAttribute('href'));
   if (res.status !== 200) return;
-  const name = /filename="([^"]+)"/.exec(res.headers['content-disposition'] || '')?.[1] || 'plik';
+  const disposition = res.headers['content-disposition'] || '';
+  const encoded = /filename\*=UTF-8''([^;]+)/.exec(disposition)?.[1];
+  const name = encoded ? decodeURIComponent(encoded) : /filename="([^"]+)"/.exec(disposition)?.[1] || 'plik';
   Object.assign(document.createElement('a'), { href: blobUrl(res), download: name }).click();
 });
 

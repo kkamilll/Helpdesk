@@ -1,12 +1,13 @@
 // Przesyłanie plików: backend.js zamienia FormData na listę plików, tu zostaje tylko limit rozmiaru.
 class MulterError extends Error {
-  constructor(code) { super(code); this.code = code; }
+  constructor(code, field) { super(code); this.code = code; this.field = field; }
 }
 
 export default function multer({ limits }) {
   const check = (assign) => (req, _res, next) => {
     const files = req.uploads || [];
-    if (files.some((f) => f.size > limits.fileSize)) return next(new MulterError('LIMIT_FILE_SIZE'));
+    const tooBig = files.find((f) => f.size > limits.fileSize);
+    if (tooBig) return next(new MulterError('LIMIT_FILE_SIZE', tooBig.fieldname));
     if (files.length > limits.files) return next(new MulterError('LIMIT_FILE_COUNT'));
     assign(req, files);
     return next();

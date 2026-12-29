@@ -90,7 +90,8 @@ export const createKbArticleSchema = z.object({
   published: z.boolean().optional().default(true),
 });
 
-export const updateKbArticleSchema = createKbArticleSchema.partial();
+// partial() keeps the default, so without this override editing a draft would publish it
+export const updateKbArticleSchema = createKbArticleSchema.partial().extend({ published: z.boolean().optional() });
 
 export const adminCreateUserSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(150),

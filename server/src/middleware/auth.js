@@ -59,6 +59,7 @@ export function createSessionMiddleware(db, config) {
       fullName: row.full_name,
       role: row.role,
       hasAvatar: Boolean(row.avatar_stored_name),
+      avatarVersion: row.avatar_stored_name,
     };
 
     return next();

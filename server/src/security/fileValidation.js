@@ -38,12 +38,21 @@ function isLikelyPlainText(buf) {
 }
 
 export function sanitizeFilename(originalName) {
-  const base = path.basename(String(originalName || 'plik'));
+  const base = path.basename(String(originalName || 'plik').normalize('NFC'));
   const cleaned = base
     .replace(/[^\w.\-()ąćęłńóśźżĄĆĘŁŃÓŚŹŻ ]+/g, '_')
     .replace(/\s+/g, ' ')
     .trim();
-  return cleaned.slice(0, 120) || 'plik';
+  if (cleaned.length <= 120) return cleaned || 'plik';
+  const ext = path.extname(cleaned).slice(0, 10);
+  return cleaned.slice(0, 120 - ext.length) + ext;
+}
+
+/** Content-Disposition with an ASCII fallback; HTTP headers cannot carry characters such as "ł" directly. */
+export function contentDisposition(type, filename) {
+  const fallback = filename.replace(/[^\x20-\x7e]|["\\]/g, '_');
+  const encoded = encodeURIComponent(filename).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `${type}; filename="${fallback}"; filename*=UTF-8''${encoded}`;
 }
 
 export function validateUploadedFile(file, { imagesOnly = false } = {}) {

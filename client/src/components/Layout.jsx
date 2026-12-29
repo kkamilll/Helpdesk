@@ -162,7 +162,7 @@ export function Layout({ activeTab, onNavigate, onOpenTicket, children }) {
           <div className="flex items-center gap-3 mb-3">
             {user?.hasAvatar ? (
               <img
-                src={`/api/auth/avatar/${user.id}`}
+                src={`/api/auth/avatar/${user.id}?v=${user.avatarVersion}`}
                 alt={user.fullName}
                 className="w-10 h-10 rounded-xl object-cover border border-slate-700 shrink-0"
               />

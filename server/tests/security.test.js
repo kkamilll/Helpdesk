@@ -43,6 +43,8 @@ async function loginAs(email, password) {
   return { cookie: cookiePair, csrfToken: res.data.csrfToken, user: res.data.user, rawSetCookie: res.setCookie };
 }
 
+const auth = ({ cookie, csrfToken }) => ({ cookie, csrfToken });
+
 before(async () => {
   tmpUploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'helpdesk-test-uploads-'));
   const created = createApp({
@@ -384,6 +386,78 @@ describe('SecureDesk - Security & Functional Integration Tests', () => {
     assert.equal(fetchAv.status, 200);
     assert.equal(fetchAv.headers.get('content-type'), 'image/png');
     assert.equal(fetchAv.headers.get('content-security-policy'), "default-src 'none'; sandbox");
+  });
+
+  it('keeps Polish file names and serves them in a valid header', async () => {
+    const jan = await loginAs('jan.kowalski@helpdesk.local', 'User!Helpdesk2026');
+    const form = new FormData();
+    form.append('files', new Blob(['log'], { type: 'text/plain' }), 'błąd żółć (1).txt');
+    const uploaded = await apiFetch('/api/tickets/1/attachments', { method: 'POST', ...auth(jan), rawBody: form });
+    assert.equal(uploaded.status, 201);
+    assert.equal(uploaded.data.attachment.originalName, 'błąd żółć (1).txt');
+
+    const file = await apiFetch(`/api/tickets/1/attachments/${uploaded.data.attachment.id}`, { cookie: jan.cookie });
+    assert.equal(file.status, 200);
+    const encoded = file.headers.get('content-disposition').split("filename*=UTF-8''")[1];
+    assert.equal(decodeURIComponent(encoded), 'błąd żółć (1).txt');
+  });
+
+  it('records history, timestamps and notifications for bulk updates', async () => {
+    const jan = await loginAs('jan.kowalski@helpdesk.local', 'User!Helpdesk2026');
+    const agent = await loginAs('agent@helpdesk.local', 'Agent!Helpdesk2026');
+    const created = await apiFetch('/api/tickets', {
+      method: 'POST',
+      ...auth(jan),
+      body: { title: 'Akcja zbiorcza', description: 'Sprawdzenie historii zmian.', categoryId: 1, priority: 'medium' },
+    });
+    const { id, slaDueAt } = created.data.ticket;
+    const bulk = (body) => apiFetch('/api/tickets/bulk', { method: 'POST', ...auth(agent), body: { ticketIds: [id], ...body } });
+    const read = async () => (await apiFetch(`/api/tickets/${id}`, { cookie: jan.cookie })).data;
+
+    assert.equal((await bulk({ status: 'resolved', priority: 'medium' })).data.updatedCount, 1);
+    const resolved = await read();
+    assert.ok(resolved.ticket.resolvedAt);
+    assert.equal(resolved.ticket.slaDueAt, slaDueAt, 'unchanged priority must not restart the SLA clock');
+    assert.ok(resolved.history.some((h) => h.action === 'status_changed' && h.newValue === 'resolved'));
+    const { notifications } = (await apiFetch('/api/notifications', { cookie: jan.cookie })).data;
+    assert.ok(notifications.some((n) => n.ticketId === id && n.type === 'status'));
+
+    await bulk({ status: 'in_progress' });
+    assert.equal((await read()).ticket.resolvedAt, null);
+    assert.equal((await bulk({ assignedTo: jan.user.id })).status, 400);
+  });
+
+  it('keeps a draft article unpublished when only its title is edited', async () => {
+    const agent = await loginAs('agent@helpdesk.local', 'Agent!Helpdesk2026');
+    const draft = await apiFetch('/api/kb', {
+      method: 'POST',
+      ...auth(agent),
+      body: { title: 'Szkic artykułu', content: 'Treść w przygotowaniu.', published: false },
+    });
+    const url = `/api/kb/${draft.data.id}`;
+    assert.equal((await apiFetch(url, { method: 'PATCH', ...auth(agent), body: { title: 'Nowy tytuł' } })).status, 200);
+    assert.equal((await apiFetch(url, { cookie: agent.cookie })).data.article.published, false);
+    assert.equal((await apiFetch(url, { method: 'PATCH', ...auth(agent), body: { categoryId: 9999 } })).status, 400);
+  });
+
+  it('starts counting failed logins from zero after a lock expires', async () => {
+    const email = 'maria.zielinska@helpdesk.local';
+    db.prepare('UPDATE users SET failed_login_attempts = 5, locked_until = ? WHERE email = ?')
+      .run(new Date(Date.now() - 1000).toISOString(), email);
+    const wrong = await apiFetch('/api/auth/login', { method: 'POST', body: { email, password: 'WrongPassword!123' } });
+    assert.equal(wrong.status, 401);
+    await loginAs(email, 'User!Helpdesk2026');
+  });
+
+  it('hides sessions that expired earlier the same day and rejects oversized requests with 413', async () => {
+    const jan = await loginAs('jan.kowalski@helpdesk.local', 'User!Helpdesk2026');
+    db.prepare("INSERT INTO sessions (token_hash, user_id, csrf_token, expires_at) VALUES ('stara', ?, 'x', ?)")
+      .run(jan.user.id, new Date(Date.now() - 2000).toISOString());
+    const { sessions } = (await apiFetch('/api/auth/sessions', { cookie: jan.cookie })).data;
+    assert.ok(sessions.every((s) => new Date(s.expires_at) > new Date()));
+
+    const huge = await apiFetch('/api/tickets', { method: 'POST', ...auth(jan), body: { title: 'x'.repeat(300 * 1024) } });
+    assert.equal(huge.status, 413);
   });
 
   it('enforces no-store API caching, Origin/Referer checks, and rejects non-JSON form POSTs', async () => {

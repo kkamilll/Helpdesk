@@ -1,10 +1,13 @@
 // Buduje demo na GitHub Pages do katalogu dist-demo/. Uruchom: npm run build:demo
+import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-const shim = (name) => path.join(import.meta.dirname, 'shims', `${name}.js`);
+// Prawdziwa ścieżka: w Windows terminal otwarty na "c:\" zamiast "C:\" wczytywałby ten sam moduł dwa razy.
+export const demoDir = fs.realpathSync.native(import.meta.dirname);
+const shim = (name) => path.join(demoDir, 'shims', `${name}.js`);
 const SHIMS = {
   'node:crypto': 'crypto', 'node:fs': 'fs', 'node:path': 'path', 'node:url': 'path', 'node:sqlite': 'sqlite', express: 'express', multer: 'multer',
   helmet: 'middleware', 'cookie-parser': 'middleware', 'express-rate-limit': 'middleware',
@@ -22,7 +25,7 @@ const EDITS = [
 ];
 
 export default defineConfig({
-  root: path.join(import.meta.dirname, '..'),
+  root: path.join(demoDir, '..'),
   base: './',
   resolve: { alias },
   build: { outDir: '../dist-demo', emptyOutDir: true, target: 'es2022' },

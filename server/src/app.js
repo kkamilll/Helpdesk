@@ -32,7 +32,7 @@ export function createApp(configOverrides = {}) {
   // Purge expired sessions on startup and periodically
   const purgeExpiredSessions = () => {
     try {
-      db.prepare("DELETE FROM sessions WHERE expires_at <= datetime('now')").run();
+      db.prepare("DELETE FROM sessions WHERE datetime(expires_at) <= datetime('now')").run();
     } catch {
       // DB might be closed during test teardown
     }

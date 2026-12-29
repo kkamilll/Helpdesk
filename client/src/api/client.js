@@ -10,6 +10,13 @@ export function setCsrfToken(token) {
   csrfToken = token || null;
 }
 
+let onSessionExpired = () => {};
+
+/** Registers what to do when the server no longer recognises the session. */
+export function setSessionExpiredHandler(handler) {
+  onSessionExpired = handler;
+}
+
 export function getCsrfToken() {
   return csrfToken;
 }
@@ -42,6 +49,7 @@ export async function apiRequest(path, options = {}) {
     const err = new Error(data?.error || `Błąd żądania (${response.status})`);
     err.status = response.status;
     err.code = data?.code;
+    if (response.status === 401 && err.code === 'UNAUTHORIZED') onSessionExpired();
     throw err;
   }
 

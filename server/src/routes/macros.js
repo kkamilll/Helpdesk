@@ -29,6 +29,9 @@ export function createMacrosRouter(db) {
       return res.status(400).json({ error: parsed.error });
     }
     const { title, shortcut, body, categoryId = null } = parsed.data;
+    if (categoryId && !db.prepare('SELECT id FROM categories WHERE id = ?').get(categoryId)) {
+      return res.status(400).json({ error: 'Wybrana kategoria nie istnieje.' });
+    }
     const exists = db.prepare('SELECT id FROM canned_responses WHERE shortcut = ?').get(shortcut);
     if (exists) {
       return res.status(409).json({ error: 'Szablon z tym skrótem już istnieje.' });

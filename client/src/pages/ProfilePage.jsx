@@ -11,7 +11,6 @@ export function ProfilePage() {
   const [newPassword, setNewPassword] = useState('');
   const [status, setStatus] = useState({ type: '', text: '' });
   const [sessions, setSessions] = useState([]);
-  const [avatarVersion, setAvatarVersion] = useState(Date.now());
   const [avatarMsg, setAvatarMsg] = useState('');
 
   const loadSessions = async () => {
@@ -53,7 +52,6 @@ export function ProfilePage() {
       const fd = new FormData();
       fd.append('avatar', file);
       await apiRequest('/api/auth/avatar', { method: 'POST', body: fd });
-      setAvatarVersion(Date.now());
       await refreshSession();
       setAvatarMsg('Zdjęcie profilowe zostało zaktualizowane.');
     } catch (err) {
@@ -66,7 +64,6 @@ export function ProfilePage() {
   const handleAvatarRemove = async () => {
     setAvatarMsg('');
     await apiRequest('/api/auth/avatar', { method: 'DELETE' });
-    setAvatarVersion(Date.now());
     await refreshSession();
   };
 
@@ -84,7 +81,7 @@ export function ProfilePage() {
         <div className="flex items-center gap-4">
           {user?.hasAvatar ? (
             <img
-              src={`/api/auth/avatar/${user.id}?v=${avatarVersion}`}
+              src={`/api/auth/avatar/${user.id}?v=${user.avatarVersion}`}
               alt={user.fullName}
               className="w-16 h-16 rounded-2xl object-cover border border-slate-200"
             />

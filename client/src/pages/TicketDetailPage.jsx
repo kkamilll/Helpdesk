@@ -26,11 +26,29 @@ import {
   StatusBadge,
   PriorityBadge,
   SlaBadge,
+  STATUS_LABELS,
+  PRIORITY_LABELS,
   RoleBadge,
   TagBadge,
   formatDateTime,
   formatMinutes,
 } from '../components/Badges.jsx';
+
+const HISTORY_LABELS = {
+  created: 'Utworzono zgłoszenie',
+  title_changed: 'Temat',
+  description_changed: 'Opis',
+  status_changed: 'Status',
+  priority_changed: 'Priorytet',
+  category_changed: 'Kategoria',
+  assigned_changed: 'Przypisany agent',
+};
+
+function historyValue(action, value) {
+  if (action === 'status_changed' || action === 'created') return STATUS_LABELS[value]?.label || value;
+  if (action === 'priority_changed') return PRIORITY_LABELS[value]?.label || value;
+  return value;
+}
 
 export function TicketDetailPage({ ticketId, onBack }) {
   const { user } = useAuth();
@@ -84,14 +102,18 @@ export function TicketDetailPage({ ticketId, onBack }) {
     }
   }, [loadTicket, isStaff]);
 
-  const handlePatch = async (payload) => {
+  /** Runs a change, then reloads the ticket; a failure is shown to the user. */
+  const runAction = async (action) => {
     try {
-      await apiRequest(`/api/tickets/${ticketId}`, { method: 'PATCH', body: payload });
+      await action();
       await loadTicket();
     } catch (err) {
       alert(err.message);
     }
   };
+
+  const handlePatch = (payload) =>
+    runAction(() => apiRequest(`/api/tickets/${ticketId}`, { method: 'PATCH', body: payload }));
 
   const handleComment = async (e) => {
     e.preventDefault();
@@ -148,55 +170,53 @@ export function TicketDetailPage({ ticketId, onBack }) {
 
   const handleAddTag = async (tagId) => {
     if (!tagId) return;
-    await apiRequest(`/api/tickets/${ticketId}/tags`, { method: 'POST', body: { tagId: Number(tagId) } });
-    await loadTicket();
+    await runAction(() => apiRequest(`/api/tickets/${ticketId}/tags`, { method: 'POST', body: { tagId: Number(tagId) } }));
   };
 
   const handleRemoveTag = async (tagId) => {
-    await apiRequest(`/api/tickets/${ticketId}/tags/${tagId}`, { method: 'DELETE' });
-    await loadTicket();
+    await runAction(() => apiRequest(`/api/tickets/${ticketId}/tags/${tagId}`, { method: 'DELETE' }));
   };
 
   const handleAddChecklist = async (e) => {
     e.preventDefault();
     if (!newTaskTitle.trim()) return;
-    await apiRequest(`/api/tickets/${ticketId}/checklist`, { method: 'POST', body: { title: newTaskTitle } });
-    setNewTaskTitle('');
-    await loadTicket();
+    await runAction(async () => {
+      await apiRequest(`/api/tickets/${ticketId}/checklist`, { method: 'POST', body: { title: newTaskTitle } });
+      setNewTaskTitle('');
+    });
   };
 
   const handleToggleChecklist = async (item) => {
-    await apiRequest(`/api/tickets/${ticketId}/checklist/${item.id}`, {
-      method: 'PATCH',
-      body: { isDone: !item.isDone },
-    });
-    await loadTicket();
+    await runAction(() =>
+      apiRequest(`/api/tickets/${ticketId}/checklist/${item.id}`, { method: 'PATCH', body: { isDone: !item.isDone } })
+    );
   };
 
   const handleDeleteChecklist = async (itemId) => {
-    await apiRequest(`/api/tickets/${ticketId}/checklist/${itemId}`, { method: 'DELETE' });
-    await loadTicket();
+    await runAction(() => apiRequest(`/api/tickets/${ticketId}/checklist/${itemId}`, { method: 'DELETE' }));
   };
 
   const handleAddWorklog = async (e) => {
     e.preventDefault();
-    await apiRequest(`/api/tickets/${ticketId}/worklogs`, {
-      method: 'POST',
-      body: { minutes: Number(worklogMinutes), note: worklogNote },
+    await runAction(async () => {
+      await apiRequest(`/api/tickets/${ticketId}/worklogs`, {
+        method: 'POST',
+        body: { minutes: Number(worklogMinutes), note: worklogNote },
+      });
+      setWorklogMinutes('15');
+      setWorklogNote('');
     });
-    setWorklogMinutes('15');
-    setWorklogNote('');
-    await loadTicket();
   };
 
   const handleSubmitRating = async (e) => {
     e.preventDefault();
-    await apiRequest(`/api/tickets/${ticketId}/rating`, {
-      method: 'POST',
-      body: { rating: csatStars, comment: csatComment },
+    await runAction(async () => {
+      await apiRequest(`/api/tickets/${ticketId}/rating`, {
+        method: 'POST',
+        body: { rating: csatStars, comment: csatComment },
+      });
+      setCsatSaved(true);
     });
-    setCsatSaved(true);
-    await loadTicket();
   };
 
   if (loading) return <div className="py-12 text-center text-sm text-slate-500">Ładowanie zgłoszenia...</div>;
@@ -839,8 +859,8 @@ export function TicketDetailPage({ ticketId, onBack }) {
                 <div key={h.id} className="border-l-2 border-indigo-200 pl-3 py-0.5">
                   <div className="font-medium text-slate-800">{h.actorName}</div>
                   <div className="text-slate-600">
-                    {h.action}: {h.oldValue ? `${h.oldValue} → ` : ''}
-                    <span className="font-semibold">{h.newValue}</span>
+                    {HISTORY_LABELS[h.action] || h.action}: {h.oldValue ? `${historyValue(h.action, h.oldValue)} → ` : ''}
+                    <span className="font-semibold">{historyValue(h.action, h.newValue)}</span>
                   </div>
                   <div className="text-slate-400">{formatDateTime(h.createdAt)}</div>
                 </div>

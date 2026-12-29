@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { Plus, Search, MessageSquare, Download, Star, Layers, ImagePlus, X } from 'lucide-react';
 import { apiRequest } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -14,6 +14,10 @@ export function TicketsPage({ onOpenTicket, openNewModalInitially = false, onCon
   const [tags, setTags] = useState([]);
   const [agents, setAgents] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [pagination, setPagination] = useState({ total: 0, pages: 1 });
+  const [pageState, setPageState] = useState({ filters: '', page: 1 });
+  const lastRequest = useRef(0);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -64,17 +68,28 @@ export function TicketsPage({ onOpenTicket, openNewModalInitially = false, onCon
     return params.toString();
   }, [search, statusFilter, priorityFilter, tagFilter, mineOnly]);
 
+  // Changing any filter goes back to the first page
+  const filters = buildQueryString();
+  const page = pageState.filters === filters ? pageState.page : 1;
+  const goToPage = (next) => setPageState({ filters, page: next });
+
   const loadTickets = useCallback(async () => {
+    const request = ++lastRequest.current;
     setLoading(true);
+    setLoadError('');
     try {
-      const qs = buildQueryString();
-      const data = await apiRequest(`/api/tickets${qs ? `?${qs}` : ''}`);
+      const data = await apiRequest(`/api/tickets?${filters ? `${filters}&` : ''}page=${page}`);
+      if (request !== lastRequest.current) return; // a newer search is already running
       setTickets(data.tickets || []);
+      setPagination(data.pagination);
       setSelectedIds([]);
+      if (page > data.pagination.pages) setPageState({ filters, page: data.pagination.pages });
+    } catch (err) {
+      if (request === lastRequest.current) setLoadError(err.message);
     } finally {
-      setLoading(false);
+      if (request === lastRequest.current) setLoading(false);
     }
-  }, [buildQueryString]);
+  }, [filters, page]);
 
   useEffect(() => {
     const t = setTimeout(loadTickets, 200);
@@ -164,10 +179,12 @@ export function TicketsPage({ onOpenTicket, openNewModalInitially = false, onCon
         for (const pf of pendingFiles) {
           fd.append('files', pf.file);
         }
-        await apiRequest(`/api/tickets/${res.ticket.id}/attachments`, {
-          method: 'POST',
-          body: fd,
-        });
+        try {
+          await apiRequest(`/api/tickets/${res.ticket.id}/attachments`, { method: 'POST', body: fd });
+        } catch (err) {
+          // The ticket already exists: open it instead of keeping the form, which would create a duplicate
+          alert(`Zgłoszenie ${res.ticket.ticketNumber} zostało utworzone, ale bez załączników. ${err.message}`);
+        }
       }
       pendingFiles.forEach((pf) => pf.previewUrl && URL.revokeObjectURL(pf.previewUrl));
       setPendingFiles([]);
@@ -187,7 +204,7 @@ export function TicketsPage({ onOpenTicket, openNewModalInitially = false, onCon
     }
   };
 
-  const exportUrl = `/api/tickets/export${buildQueryString() ? `?${buildQueryString()}` : ''}`;
+  const exportUrl = `/api/tickets/export${filters ? `?${filters}` : ''}`;
 
   return (
     <div className="space-y-5">
@@ -339,6 +356,10 @@ export function TicketsPage({ onOpenTicket, openNewModalInitially = false, onCon
         </div>
       )}
 
+      {loadError && (
+        <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">{loadError}</div>
+      )}
+
       {/* Table */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-x-auto">
         <table className="w-full text-left border-collapse">
@@ -438,6 +459,32 @@ export function TicketsPage({ onOpenTicket, openNewModalInitially = false, onCon
           </tbody>
         </table>
       </div>
+
+      {pagination.pages > 1 && (
+        <div className="flex items-center justify-between gap-3 text-sm text-slate-600">
+          <span>
+            Strona {page} z {pagination.pages} (łącznie zgłoszeń: {pagination.total})
+          </span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={loading || page <= 1}
+              onClick={() => goToPage(page - 1)}
+              className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 font-medium disabled:opacity-50"
+            >
+              Poprzednia
+            </button>
+            <button
+              type="button"
+              disabled={loading || page >= pagination.pages}
+              onClick={() => goToPage(page + 1)}
+              className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 font-medium disabled:opacity-50"
+            >
+              Następna
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* New Ticket Modal */}
       <Modal open={createOpen} title="Nowe zgłoszenie" onClose={() => setCreateOpen(false)}>
