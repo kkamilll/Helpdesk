@@ -1,6 +1,6 @@
 # Hosting
 
-Aplikacja potrzebuje serwera i trwałego dysku na bazę SQLite i załączniki. GitHub Pages, Vercel i Netlify się nie nadają: nie uruchomią serwera i nie zachowają plików.
+Aplikacja potrzebuje serwera i trwałego dysku na bazę SQLite i załączniki. GitHub Pages, Vercel i Netlify się nie nadają: nie uruchomią serwera i nie zachowają plików. Na GitHub Pages działa tylko [demo](https://kkamilll.github.io/Helpdesk/) z fikcyjnymi danymi w przeglądarce.
 
 ## Porównanie
 

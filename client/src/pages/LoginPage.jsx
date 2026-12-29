@@ -155,7 +155,7 @@ export function LoginPage() {
 
           {mode === 'login' && demoMode && (
             <div className="mt-6 pt-5 border-t border-slate-100">
-              <p className="text-xs font-medium text-slate-500 mb-2.5">Konta demonstracyjne (tylko tryb lokalny):</p>
+              <p className="text-xs font-medium text-slate-500 mb-2.5">Konta demonstracyjne:</p>
               <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"

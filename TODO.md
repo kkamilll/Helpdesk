@@ -11,6 +11,5 @@
 
 - [ ] Reset zapomnianego hasła przez e-mail
 - [ ] Automatyczna kopia bazy i załączników (teraz tylko ręczna)
-- [ ] Uruchamianie testów na GitHub Actions
 
 Hosting i baza danych: [README](README.md#hosting).

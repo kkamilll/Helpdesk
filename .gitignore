@@ -1,6 +1,7 @@
 # Dependencies & build outputs
 node_modules/
 client/dist/
+dist-demo/
 coverage/
 
 # Local runtime data & uploaded user files

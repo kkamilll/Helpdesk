@@ -1,6 +1,10 @@
 # SecureDesk
 
+[![Testy](https://github.com/kkamilll/Helpdesk/actions/workflows/ci.yml/badge.svg)](https://github.com/kkamilll/Helpdesk/actions/workflows/ci.yml)
+
 System helpdesk do obsługi zgłoszeń w firmie: SLA, załączniki, baza wiedzy, oceny i dziennik audytu.
+
+**[Demo na żywo](https://kkamilll.github.io/Helpdesk/)** - działa w przeglądarce, na fikcyjnych danych, od razu na koncie administratora.
 
 ![Pulpit administratora](docs/screenshot.png)
 
@@ -25,7 +29,8 @@ npm start    # http://127.0.0.1:3001
 | Komenda | Opis |
 | --- | --- |
 | `npm run dev:server` i `npm run dev:client` | Praca nad kodem, w dwóch terminalach |
-| `npm test` | Testy API i bezpieczeństwa |
+| `npm test` | Testy API, bezpieczeństwa i demo |
+| `npm run build:demo` | Buduje demo do katalogu `dist-demo/` |
 
 | Konto demo | E-mail | Hasło |
 | --- | --- | --- |
@@ -41,6 +46,7 @@ Skopiuj [`.env.example`](.env.example) do `.env`. Na serwerze ustaw `NODE_ENV=pr
 
 | | Gdzie | Baza | Co trzeba zrobić |
 | --- | --- | --- | --- |
+| **Teraz** | GitHub Pages (demo) | SQLite w przeglądarce, fikcyjne dane | nic, publikuje się po każdym `git push` |
 | **Teraz** | Na komputerze | SQLite | patrz Uruchomienie |
 | **Może być** | Własny serwer (VPS) | SQLite | Docker, domena i HTTPS (Caddy) |
 | **Może być** | Render, Railway, Fly.io | SQLite | podłączyć repozytorium i płatny trwały dysk |
@@ -60,11 +66,12 @@ Hasła haszowane scryptem, blokada po 5 błędnych próbach, sesje po stronie se
 
 ## Budowa
 
-React 19, Vite, Tailwind CSS 4, Express 5, Zod i wbudowane w Node.js SQLite.
+React 19, Vite, Tailwind CSS 4, Express 5, Zod i wbudowane w Node.js SQLite. Demo uruchamia ten sam kod serwera w przeglądarce dzięki [sql.js](https://github.com/sql-js/sql.js).
 
 ```
-client/   interfejs
-server/   API, baza, pliki, testy
+client/        interfejs
+client/demo/   wersja działająca w przeglądarce (GitHub Pages)
+server/        API, baza, pliki, testy
 ```
 
 ## Autor
